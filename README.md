@@ -44,7 +44,7 @@ Deploy from `development` at the development tip on `github.com/tari-project/wxt
 
 A label passed with `--version` becomes `<label>-<full-source-commit-sha>`. Studio defaults to the SHA alone. Goldsky requires a version label and the Goldsky CLI authenticated to the Tari-owned account. For Studio, install the dev dependencies as shown in Setup, then run `pnpm graph auth` in the checkout to enter the deploy key before running the deploy script. Pass a label with `--version` using ASCII letters, digits, periods, underscores and hyphens. Start the label with a letter, digit, period or underscore.
 
-Pass `--network <name>` to the wTARI deploy commands. The wXTM commands already select their network. Use lowercase ASCII letters, digits and hyphens in network names. The selected bridge's `networks.json` entry must have exactly two keys, `address` and `startBlock`, with a nonzero 20-byte hex address and a positive safe integer start block. A signal such as `SIGINT`, `SIGTERM` or `SIGHUP` stops further steps with a nonzero exit status. If it arrives during upload, check the remote deployment state before retrying.
+Pass `--network <name>` to the wTARI deploy commands. The wXTM command already selects Sepolia. Use lowercase ASCII letters, digits and hyphens in network names. The selected bridge's `networks.json` entry must have exactly two keys, `address` and `startBlock`, with a nonzero 20-byte hex address and a positive safe integer start block. A signal such as `SIGINT`, `SIGTERM` or `SIGHUP` stops further steps with a nonzero exit status. If it arrives during upload, check the remote deployment state before retrying.
 
 Before recording a SHA-suffixed production query URL in `OOTLE_EVM_CHAINS`, verify that the infrastructure version you deploy accepts it. The `checkProdSubgraphUrl` validator in wxtm-bridge-infrastructure (`scripts/check-ootle-chains.ts`) must accept a `-<40 hex>` commit suffix for both Goldsky and Studio URL paths. Deployment owners coordinate any required validator update and provision provider credentials. Once the deployed validator accepts the suffix, record the exact versioned URL, such as `.../wtari-bridge-base/v0.0.1-<commit-sha>/gn`, as the chain's `subgraphUrl`.
 
@@ -58,13 +58,9 @@ pnpm deploy:wxtm:sepolia --version v0.0.1
 
 Before the first prod Goldsky deploy of this schema, confirm on the dev Sepolia deployment that a real unwrap indexes, one that is not the first transaction in its block: the handler finds its receipt log by block-wide `logIndex`, emitter and event signature, which only real chain data proves (tests use mocks). If indexing stops with "No decodable TokensUnwrapped log", do not deploy to prod.
 
-Copy the development query URL for the deployed version from [Subgraph Studio](https://thegraph.com/docs/en/subgraphs/providers/graph-foundation/subgraph-studio/). Choose the URL ending in the exact version, such as `.../wxtm-bridge/v0.0.1-<commit-sha>`. The `wxtm-bridge` Studio slot serves Sepolia. The mainnet deployment goes to Goldsky (see the runbook).
+Copy the development query URL for the deployed version from [Subgraph Studio](https://thegraph.com/docs/en/subgraphs/providers/graph-foundation/subgraph-studio/). Choose the URL ending in the exact version, such as `.../wxtm-bridge/v0.0.1-<commit-sha>`. The `wxtm-bridge` Studio slot serves Sepolia.
 
-Prod is moving to a Tari-owned Goldsky account as `wxtm-bridge-mainnet`, pinned to a version (runbook: `docs/SUBGRAPH_DEPLOYMENTS.md` in wxtm-bridge-infrastructure). Until then it reads `wxtm-dev` on an account Tari does not control; do not deploy there.
-
-```sh
-pnpm deploy:wxtm:goldsky --version v0.0.1
-```
+Prod is moving to a Tari-owned Goldsky account as `wxtm-bridge-mainnet`, pinned to a version (runbook: `docs/SUBGRAPH_DEPLOYMENTS.md` in wxtm-bridge-infrastructure). Until then it reads `wxtm-dev` on an account Tari does not control; do not deploy there. This repository has no wXTM mainnet deploy command: `scripts/deploy-subgraph.sh` refuses every wXTM route except Studio Sepolia.
 
 ## wTARI: per-chain deploys
 

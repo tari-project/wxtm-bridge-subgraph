@@ -16,7 +16,6 @@
     "deploy:wtari:goldsky": "/bin/sh scripts/deploy-wtari.sh goldsky",
     "sync-wtari-networks": "node --experimental-strip-types --no-warnings scripts/sync-wtari-networks.ts",
     "test:scripts": "node --experimental-strip-types --no-warnings --test scripts/sync-wtari-networks.test.ts scripts/deploy-wtari.test.ts scripts/hygiene.test.ts",
-    "deploy:wxtm:goldsky": "/bin/sh scripts/deploy-subgraph.sh wxtm goldsky --network mainnet",
     "check:abis": "node --experimental-strip-types --no-warnings scripts/check-abis.ts"
   },
   "dependencies": {

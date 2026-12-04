@@ -435,7 +435,8 @@ for (const asset of ["wtari", "wxtm"]) {
     assert.ok(calls().some(line => line.includes(`--version-label v3-${git("rev-parse", "HEAD")}`)));
     assertCheckoutUntouched();
   });
-  for (const target of ["studio", "goldsky"]) {
+  // wXTM has no Goldsky route, so only wTARI covers that target.
+  for (const target of asset === "wxtm" ? ["studio"] : ["studio", "goldsky"]) {
     test(`test_${asset}_${target}_ignores_checkout_node_modules_bin_on_path`, async () => {
       // pnpm prepends the checkout's ignored node_modules/.bin; none of it may run.
       const hostile = join(repo, "node_modules", ".bin");
@@ -555,7 +556,7 @@ for (const name of ["jq", "pnpm", "goldsky", "node", "tar", "rm", "mktemp", "awk
     writeFileSync(target, `#!/bin/sh\necho ${name} >> "${markers}"\nexit 1\n`);
     chmodSync(target, 0o777);
     symlinkSync(target, join(linked, name));
-    const res = await runAsset("wxtm", { PATH: `${linked}:${bin}:${process.env.PATH}` }, "goldsky");
+    const res = await runAsset("wtari", { PATH: `${linked}:${bin}:${process.env.PATH}` }, "goldsky");
     assert.notEqual(res.code, 0);
     assert.throws(() => readFileSync(markers, "utf8"), "symlinked executable ran");
     assert.ok(res.stderr.includes(`deploy: refusing ${name} at '${join(linked, name)}' resolving to '${attacker}/${name}'`), res.stderr);
@@ -572,7 +573,7 @@ test("refuses a trusted PATH symlink pointing into the checkout", async () => {
   const linked = join(root, "linked-bin");
   mkdirSync(linked);
   symlinkSync(target, join(linked, "pnpm"));
-  const res = await runAsset("wxtm", { PATH: `${linked}:${bin}:${process.env.PATH}` }, "goldsky");
+  const res = await runAsset("wtari", { PATH: `${linked}:${bin}:${process.env.PATH}` }, "goldsky");
   assert.notEqual(res.code, 0);
   assert.match(res.stderr, /refusing pnpm .* resolving inside the checkout/);
   assert.deepEqual(calls(), []);
@@ -591,9 +592,30 @@ test("puts the verified Node executable on PATH without exposing sibling tools",
     'if [ "$1" = install ]; then',
     'if [ "$1" = install ]; then\n  [ "$(node)" = verified-node ] || exit 98',
   ));
-  const res = await runAsset("wxtm", {}, "goldsky");
+  const res = await runAsset("wtari", {}, "goldsky");
   assert.equal(res.code, 0, res.stderr);
   assertCheckoutUntouched();
+});
+
+for (const [target, network] of [
+  ["goldsky", "mainnet"],
+  ["studio", "mainnet"],
+  ["goldsky", "sepolia"],
+] as const) {
+  test(`test_wxtm_${target}_${network}_fails_closed_with_usage`, async () => {
+    const res = await run([target, "--network", network, "--version", "v3"], {}, "wxtm");
+    assert.equal(res.code, 1, res.stderr);
+    assert.match(res.stderr, /^usage: deploy-subgraph\.sh wxtm studio --network sepolia/m);
+    assert.match(res.stderr, /no wXTM mainnet or Goldsky route/);
+    assert.deepEqual(calls(), []);
+    assertCheckoutUntouched();
+  });
+}
+
+test("package.json has no wXTM mainnet or Goldsky deploy command", () => {
+  const scripts: Record<string, string> = JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")).scripts;
+  const wxtm = Object.entries(scripts).filter(([name, command]) => /deploy/.test(name) && /wxtm/i.test(name + command) && !/local/.test(name));
+  assert.deepEqual(wxtm, [["deploy:wxtm:sepolia", "/bin/sh scripts/deploy-subgraph.sh wxtm studio --network sepolia"]]);
 });
 
 test("refuses a second network flag before installing or uploading", async () => {
@@ -604,6 +626,5 @@ test("refuses a second network flag before installing or uploading", async () =>
 });
 
 function runAsset(asset: string, env: Record<string, string> = {}, target = "studio") {
-  const wxtmNetwork = target === "studio" ? "sepolia" : "mainnet";
-  return run([target, "--network", asset === "wtari" ? "base" : wxtmNetwork, "--version", "v3"], env, asset);
+  return run([target, "--network", asset === "wtari" ? "base" : "sepolia", "--version", "v3"], env, asset);
 }

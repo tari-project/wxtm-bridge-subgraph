@@ -231,8 +231,11 @@ fi
 
 case "$asset:$network:$target" in
   wxtm:sepolia:studio) name=wxtm-bridge ;;
-  wxtm:mainnet:goldsky) name=wxtm-bridge-mainnet ;;
-  wxtm:*) echo "wXTM supports Studio sepolia or Goldsky mainnet only" >&2; exit 1 ;;
+  wxtm:*)
+    echo "usage: deploy-subgraph.sh wxtm studio --network sepolia [--version <label>]" >&2
+    echo "wXTM deploys go to Studio sepolia only; this script has no wXTM mainnet or Goldsky route" >&2
+    exit 1
+    ;;
   wtari:*) name="wtari-bridge-$network" ;;
 esac
 
