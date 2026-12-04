@@ -33,7 +33,7 @@ pnpm test
 
 ## wXTM
 
-Dev (Graph Studio `wxtm-bridge`) indexes the Sepolia bridge, the SEC-65 redeploy `0x54677B9F0EbFFB1531B52D83fE50a1F6Cb50dC83` from block 12269837 (`networks.json`; the retired `0x4F31d7FC63FdBcfC119F9A0C0549150B00C356e8` until 2026-12-04). A deploy is an owner action; record the new version's query URL as `SubgraphUrl` in the infrastructure repo's `template-config.dev.json`, with `SubgraphHasChainFields` `"true"`:
+Dev (Graph Studio `wxtm-bridge`) indexes the Sepolia bridge, the SEC-65 redeploy `0x54677B9F0EbFFB1531B52D83fE50a1F6Cb50dC83` from block 12269837 (`networks.json`; the retired `0x4F31d7FC63FdBcfC119F9A0C0549150B00C356e8` until 2026-12-04). A deploy is an owner action. Dev keeps reading `version/latest` until the follow-up that bumps the backend to contracts package 0.3.0 (the backend takes the bridge address from it); that same change sets the new version's query URL as `SubgraphUrl` in the infrastructure repo's `template-config.dev.json`, with `SubgraphHasChainFields` `"true"` (runbook: `docs/SUBGRAPH_DEPLOYMENTS.md` there):
 
 ```sh
 pnpm codegen
