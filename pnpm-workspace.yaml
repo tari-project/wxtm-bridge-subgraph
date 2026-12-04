@@ -1,9 +1,10 @@
+# Run package scripts with the system shell, never an `sh` in node_modules/.bin.
+scriptShell: /bin/sh
 overrides:
-  cross-spawn: "^7.0.5"
+  cross-spawn: "^7.0.6"
   ejs: "^3.1.10"
-  semver: "^7.5.2"
-  axios: "^0.30.0"
+  semver: "^7.8.6"
+  axios: "^1.22.0"
   glob: "^11.1.0"
   js-yaml: "^4.1.1"
-  tmp: "^0.2.4"
-  brace-expansion: "^1.1.12"
+  tmp: "^0.2.7"

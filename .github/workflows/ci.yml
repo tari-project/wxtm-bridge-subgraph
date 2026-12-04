@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
 
@@ -21,21 +23,30 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Check ABIs against published contracts
+        run: pnpm check:abis
+
       - name: Build wXTM (subgraph.yaml)
         run: |
           pnpm codegen
-          pnpm build
+          pnpm build --network mainnet
+          pnpm build --network sepolia
+          git checkout -- subgraph.yaml
 
       - name: Build wTARI (subgraph.wtari.yaml) for every network in networks.json
-        run: |
-          pnpm codegen:wtari
-          for network in $(jq -r 'to_entries[] | select(.value.wTARIBridge) | .key' networks.json); do
-            echo "Building wTARI for $network"
-            pnpm build:wtari --network "$network"
-          done
-          git checkout -- subgraph.wtari.yaml
+        run: bash scripts/build-wtari-ci.sh
 
-      - name: Test
+      - name: Fetch and verify Matchstick
         run: |
-          pnpm test:scripts
-          pnpm test
+          mkdir -p node_modules/.cache/matchstick/0.6.0
+          curl --fail --location --silent --show-error --retry 3 --proto '=https' --proto-redir '=https' \
+            https://github.com/LimeChain/matchstick/releases/download/0.6.0/binary-linux-22 \
+            --output node_modules/.cache/matchstick/0.6.0/binary-linux-22
+          printf '%s  %s\n' e11131536716f2a6daaa242beb7c3f89784017ba2a73128fcf80027296e80c85 \
+            node_modules/.cache/matchstick/0.6.0/binary-linux-22 | sha256sum --check
+
+      - name: Test scripts
+        run: pnpm test:scripts
+
+      - name: Test native mappings
+        run: pnpm test

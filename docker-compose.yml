@@ -1,13 +1,27 @@
 version: "3"
+x-pg: &pg_pw ${PG_PW:?Set PG_PW in the environment}
 services:
   graph-node:
-    image: graphprotocol/graph-node
+    image: graphprotocol/graph-node@sha256:b0436347fb24f9ae45b6d3959cac97bf60b3238ad1633a875c118ff86a07a0d3
+    command:
+      - bash
+      - -ec
+      - |
+        # Graph Node's start script inserts postgres_pass into a connection URI.
+        export LC_ALL=C
+        encoded=
+        for ((i=0; i<$${#postgres_pass}; i++)); do
+          printf -v byte '%%%02X' "'$${postgres_pass:i:1}"
+          encoded+=$$byte
+        done
+        export postgres_pass="$$encoded"
+        exec start
     ports:
-      - "8000:8000"
-      - "8001:8001"
-      - "8020:8020"
-      - "8030:8030"
-      - "8040:8040"
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8020:8020"
+      - "127.0.0.1:8030:8030"
+      - "127.0.0.1:8040:8040"
     depends_on:
       - ipfs
       - postgres
@@ -16,21 +30,21 @@ services:
     environment:
       postgres_host: postgres
       postgres_user: graph-node
-      postgres_pass: let-me-in
+      postgres_pass: *pg_pw
       postgres_db: graph-node
       ipfs: "ipfs:5001"
       ethereum: "mainnet:http://host.docker.internal:8545"
       GRAPH_LOG: info
   ipfs:
-    image: ipfs/kubo:v0.17.0
+    image: ipfs/kubo:v0.43.2@sha256:31b965f24ee47e3cb3832a5e3973f5102dd643932a9621a8c2fd7dbe5a0a799b
     ports:
-      - "5001:5001"
+      - "127.0.0.1:5001:5001"
     volumes:
       - ./data/ipfs:/data/ipfs
   postgres:
-    image: postgres:14
+    image: postgres:14@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     command:
       [
         "postgres",
@@ -39,7 +53,7 @@ services:
       ]
     environment:
       POSTGRES_USER: graph-node
-      POSTGRES_PASSWORD: let-me-in
+      POSTGRES_PASSWORD: *pg_pw
       POSTGRES_DB: graph-node
       # FIXME: remove this env. var. which we shouldn't need. Introduced by
       # <https://github.com/graphprotocol/graph-node/pull/3511>, maybe as a

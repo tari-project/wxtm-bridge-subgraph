@@ -1,6 +1,7 @@
-// Regenerates the wTARIBridge entries in networks.json from the contracts repo's deployments.json.
+// Regenerates bridge entries in networks.json from the contracts repo's deployments.json.
 // Usage: pnpm sync-wtari-networks [path/to/deployments.json]
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DEFAULT_DEPLOYMENTS =
@@ -9,6 +10,8 @@ const NETWORKS_FILE = "networks.json";
 
 // Chain id -> graph network name (as used by `graph deploy --network`).
 export const NETWORK_NAMES: { [chainId: string]: string } = {
+  "1": "mainnet",
+  "11155111": "sepolia",
   "8453": "base",
   "84532": "base-sepolia",
 };
@@ -42,64 +45,83 @@ export function syncWtariNetworks(
     throw new Error("networks.json must be a JSON object");
   }
 
-  const updated: { [network: string]: unknown } = { ...networks };
+  // Rebuild managed entries so removed deployments cannot linger in the output.
+  const updated = { ...networks };
+  for (const [network, value] of Object.entries(networks)) {
+    if (!isPlainObject(value)) throw new Error(`networks.json entry for ${network} must be a JSON object`);
+    const managesWxtm = network === "mainnet" || network === "sepolia";
+    if (Object.hasOwn(value, "wTARIBridge") || (managesWxtm && Object.hasOwn(value, "wXTMBridge"))) {
+      const unmanaged = { ...value };
+      delete unmanaged.wTARIBridge;
+      if (managesWxtm) delete unmanaged.wXTMBridge;
+      if (Object.keys(unmanaged).length) updated[network] = unmanaged;
+      else delete updated[network];
+    }
+  }
 
-  // Same selection as wtariPackageProblems(): every chain whose entry has any wTARI* key.
-  for (const chainId of Object.keys(deployments)) {
-    const dep = deployments[chainId];
+  // wTARI chains are exported dynamically; wXTM indexes Ethereum mainnet and Sepolia.
+  for (const [chainId, dep] of Object.entries(deployments)) {
     if (!isPlainObject(dep)) {
       throw new Error(`Chain ${chainId} entry in deployments.json must be a JSON object`);
     }
-    const wtariKeys = Object.keys(dep).filter((key) => key.startsWith("wTARI"));
-    if (wtariKeys.length === 0) {
-      continue;
-    }
+    const tokens = chainId === "1" || chainId === "11155111" ? ["wTARI", "wXTM"] : ["wTARI"];
+    for (const token of tokens) {
+      const bridge = `${token}Bridge`;
+      const tokenKeys = Object.keys(dep).filter((key) => key.startsWith(token));
+      if (tokenKeys.length === 0) continue;
 
-    if (!/^[0-9]+$/.test(chainId) || !Object.hasOwn(NETWORK_NAMES, chainId)) {
-      throw new Error(`No graph network name for chain ${chainId}; add it to NETWORK_NAMES`);
-    }
-    const network = NETWORK_NAMES[chainId];
-    if (!isNonZeroAddress(dep.wTARI)) {
-      throw new Error(
-        `Chain ${chainId} has wTARI keys (${wtariKeys.join(", ")}) but no valid non-zero wTARI address (got ${dep.wTARI})`
-      );
-    }
-    const address = dep.wTARIBridge;
-    if (!isNonZeroAddress(address)) {
-      throw new Error(`Chain ${chainId} has wTARI but no valid non-zero wTARIBridge address (got ${address})`);
-    }
-    if (address.toLowerCase() === dep.wTARI.toLowerCase()) {
-      throw new Error(`Chain ${chainId} wTARIBridge address ${address} must not equal wTARI token address`);
-    }
-    if (Object.hasOwn(dep, "wTARIBridge_Proxy") && dep.wTARIBridge_Proxy !== address) {
-      throw new Error(
-        `Chain ${chainId} wTARIBridge (${address}) does not match wTARIBridge_Proxy (${dep.wTARIBridge_Proxy})`
-      );
-    }
-    if (
-      Object.hasOwn(dep, "wTARIBridge_Implementation") &&
-      (!isNonZeroAddress(dep.wTARIBridge_Implementation) ||
-        address.toLowerCase() === dep.wTARIBridge_Implementation.toLowerCase())
-    ) {
-      throw new Error(
-        `Chain ${chainId} wTARIBridge (${address}) must not equal wTARIBridge_Implementation (${dep.wTARIBridge_Implementation})`
-      );
-    }
-    const startBlock = dep.wTARIBridgeStartBlock;
-    if (!Number.isSafeInteger(startBlock) || (startBlock as number) <= 0) {
-      throw new Error(`Chain ${chainId} has wTARI but wTARIBridgeStartBlock is not > 0 (got ${startBlock})`);
-    }
+      if (!Object.hasOwn(NETWORK_NAMES, chainId)) {
+        throw new Error(`No graph network name for chain ${chainId}; add it to NETWORK_NAMES`);
+      }
+      const network = NETWORK_NAMES[chainId];
+      const tokenAddress = dep[token];
+      if (!isNonZeroAddress(tokenAddress)) {
+        throw new Error(
+          `Chain ${chainId} has ${token} keys (${tokenKeys.join(", ")}) but no valid non-zero ${token} address`
+        );
+      }
+      const address = dep[bridge];
+      if (!isNonZeroAddress(address)) {
+        throw new Error(`Chain ${chainId} has ${token} but no valid non-zero ${bridge} address`);
+      }
+      const normalizedAddress = address.toLowerCase();
+      if (normalizedAddress === tokenAddress.toLowerCase()) {
+        throw new Error(`Chain ${chainId} ${bridge} address ${address} must not equal ${token} token address`);
+      }
+      const proxy = dep[`${bridge}_Proxy`];
+      if (Object.hasOwn(dep, `${bridge}_Proxy`) &&
+          (!isNonZeroAddress(proxy) || proxy.toLowerCase() !== normalizedAddress)) {
+        throw new Error(`Chain ${chainId} ${bridge} (${address}) does not match ${bridge}_Proxy`);
+      }
+      const implementation = dep[`${bridge}_Implementation`];
+      if (
+        Object.hasOwn(dep, `${bridge}_Implementation`) &&
+        (!isNonZeroAddress(implementation) ||
+          normalizedAddress === implementation.toLowerCase())
+      ) {
+        throw new Error(
+          `Chain ${chainId} ${bridge}_Implementation must be a non-zero address and must not equal ${bridge}`
+        );
+      }
+      // Published wXTM deployments do not export start blocks. Keep the reviewed
+      // block only while the bridge address still matches; replacements need one.
+      const previousNetwork = networks[network];
+      const previous = isPlainObject(previousNetwork) ? previousNetwork[bridge] : undefined;
+      const startBlockKey = `${bridge}StartBlock`;
+      const startBlock = Object.hasOwn(dep, startBlockKey) ? dep[startBlockKey] :
+        (token === "wXTM" && isPlainObject(previous) &&
+         typeof previous.address === "string" && previous.address.toLowerCase() === normalizedAddress
+          ? previous.startBlock : undefined);
+      if (!Number.isSafeInteger(startBlock) || (startBlock as number) <= 0) {
+        throw new Error(`Chain ${chainId} ${bridge}StartBlock must be a positive safe integer`);
+      }
 
-    const existingNetwork = Object.hasOwn(updated, network) ? updated[network] : {};
-    if (!isPlainObject(existingNetwork)) {
-      throw new Error(`networks.json entry for ${network} must be a JSON object`);
+      updated[network] = {
+        ...(Object.hasOwn(updated, network) ? updated[network] : {}),
+        [bridge]: { address, startBlock },
+      };
+      log(`${network}: ${bridge} ${address} from block ${startBlock}`);
     }
-
-    updated[network] = {
-      ...existingNetwork,
-      wTARIBridge: { address, startBlock },
-    };
-    log(`${network}: wTARIBridge ${address} from block ${startBlock}`);
   }
 
   return updated;
@@ -108,7 +130,19 @@ export function syncWtariNetworks(
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const deploymentsPath = process.argv[2] ?? DEFAULT_DEPLOYMENTS;
   const deployments = JSON.parse(readFileSync(deploymentsPath, "utf8"));
-  const networks = JSON.parse(readFileSync(NETWORKS_FILE, "utf8"));
-  const updated = syncWtariNetworks(deployments, networks);
-  writeFileSync(NETWORKS_FILE, JSON.stringify(updated, null, 2) + "\n");
+  const registry = realpathSync(NETWORKS_FILE);
+  const networks = JSON.parse(readFileSync(registry, "utf8"));
+  const messages: string[] = [];
+  const updated = syncWtariNetworks(deployments, networks, (message) => messages.push(message));
+  // Keep the existing registry intact if writing the replacement fails.
+  const workspace = mkdtempSync(join(dirname(registry), ".networks-"));
+  try {
+    const replacement = join(workspace, NETWORKS_FILE);
+    writeFileSync(replacement, JSON.stringify(updated, null, 2) + "\n");
+    chmodSync(replacement, statSync(registry).mode & 0o777);
+    renameSync(replacement, registry);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+  for (const message of messages) console.log(message);
 }
