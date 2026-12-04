@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  chownSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
@@ -13,6 +14,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
@@ -103,6 +105,20 @@ function snapshot() {
   git("push", "--force", origin, `${commit}:refs/heads/development`);
 }
 
+// The fixture script asks this stub, not the host, who shares the operator's
+// primary group. The default is a private group, so results don't depend on
+// the account or umask running the tests.
+const { uid: UID, gid: GID, username: USER } = userInfo();
+const SELF = `${USER}:x:${UID}:${GID}::/:/bin/sh`;
+function setGroup(members: string, accounts: string[] = [SELF]) {
+  writeFileSync(join(root, "getent-group"), `fixture:x:${GID}:${members}\n`);
+  writeFileSync(join(root, "getent-passwd"), accounts.join("\n") + "\n");
+}
+// A group the operator belongs to that is not their primary group is never
+// private. Tests that need one rejected directory among trusted ones use it.
+const SHARED_GID = process.getgroups!().find((g) => g !== GID);
+const NO_SHARED_GROUP = { skip: SHARED_GID === undefined && "account has no supplementary group" };
+
 function calls(): string[] {
   try {
     return readFileSync(join(root, "calls.log"), "utf8").trim().split("\n").filter(Boolean);
@@ -134,7 +150,13 @@ beforeEach(() => {
   // The canonical URL is hard-coded; only the fixture copy points at the local origin.
   const shared = readFileSync(join(import.meta.dirname, "deploy-subgraph.sh"), "utf8");
   assert.ok(shared.includes(CANONICAL));
-  writeFileSync(join(repo, "scripts", "deploy-subgraph.sh"), shared.replace(CANONICAL, origin));
+  assert.ok(shared.includes("/usr/bin/getent"));
+  writeFileSync(join(root, "getent"), `#!/bin/sh\ncat "${root}/getent-$1"\n`, { mode: 0o755 });
+  setGroup("");
+  writeFileSync(
+    join(repo, "scripts", "deploy-subgraph.sh"),
+    shared.replace(CANONICAL, origin).replaceAll("/usr/bin/getent", join(root, "getent")),
+  );
   writeFileSync(join(repo, "subgraph.wtari.yaml"), MANIFEST);
   writeFileSync(join(repo, "subgraph.yaml"), MANIFEST);
   writeFileSync(join(repo, "pnpm-lock.yaml"), "lockfileVersion: 9.0");
@@ -211,7 +233,8 @@ describe("deploy-wtari.sh", () => {
     ["world", 0o777],
     ["group", 0o770],
   ] as const) {
-    test(`refuses a non-sticky ${kind}-writable TMPDIR before archive, install, or upload`, async () => {
+    test(`refuses a non-sticky ${kind}-writable TMPDIR before archive, install, or upload`, kind === "group" ? NO_SHARED_GROUP : {}, async () => {
+      if (kind === "group") chownSync(tmp, UID, SHARED_GID!);
       chmodSync(tmp, mode);
       const res = await run(["goldsky", "--network", "base", "--version", "v1"]);
       assert.notEqual(res.code, 0);
@@ -435,7 +458,7 @@ for (const asset of ["wtari", "wxtm"]) {
       assert.ok(log.at(-1)!.startsWith(target === "studio" ? "graph deploy" : "goldsky subgraph deploy"), log.at(-1));
       assertCheckoutUntouched();
     });
-    test(`test_${asset}_${target}_ignores_path_dirs_other_users_can_write`, async () => {
+    test(`test_${asset}_${target}_ignores_path_dirs_other_users_can_write`, NO_SHARED_GROUP, async () => {
       // Outside the checkout: a world-writable directory, a group-writable one,
       // and one under a non-sticky world-writable parent that can be swapped.
       const shared = join(root, "shared-bin");
@@ -444,6 +467,7 @@ for (const asset of ["wtari", "wxtm"]) {
       const nested = join(open, "bin");
       for (const d of [shared, group, nested]) mkdirSync(d, { recursive: true });
       chmodSync(shared, 0o777);
+      chownSync(group, UID, SHARED_GID!);
       chmodSync(group, 0o775);
       chmodSync(open, 0o777);
       const markers = join(root, "markers.log");
@@ -474,7 +498,8 @@ for (const asset of ["wtari", "wxtm"]) {
   });
 }
 
-test("test_group_writable_tool_prefix_reports_rejection_before_missing_tool", async () => {
+test("test_group_writable_tool_prefix_reports_rejection_before_missing_tool", NO_SHARED_GROUP, async () => {
+  chownSync(bin, UID, SHARED_GID!);
   chmodSync(bin, 0o775);
   const res = await runAsset("wtari", { PATH: `${bin}:/usr/bin:/bin` });
   assert.notEqual(res.code, 0);
@@ -484,6 +509,38 @@ test("test_group_writable_tool_prefix_reports_rejection_before_missing_tool", as
   assert.ok(missingTool < 0 || diagnostic < missingTool, res.stderr);
   assert.deepEqual(calls(), []);
 });
+
+// The stubs for pnpm, node, graph and goldsky live only in `bin`, so a deploy
+// succeeds only if that PATH entry is trusted.
+const OTHER = `other:x:${UID + 1}:${GID}::/:/bin/sh`;
+for (const [name, mode, group, accepted] of [
+  ["private group with no members", 0o775, () => setGroup(""), true],
+  ["private group listing only the operator", 0o775, () => setGroup(USER), true],
+  ["private group, group-writable TMPDIR", 0o775, () => { setGroup(""); chmodSync(tmp, 0o770); }, true],
+  ["group with another member", 0o775, () => setGroup("other"), false],
+  ["group with the operator and another member", 0o775, () => setGroup(`${USER},other`), false],
+  ["group that is another account's primary group", 0o775, () => setGroup("", [SELF, OTHER]), false],
+  ["group when the account list omits the operator", 0o775, () => setGroup("", []), false],
+  ["private group, world-writable", 0o777, () => setGroup(""), false],
+  ["private group, group- and world-writable", 0o757, () => setGroup(""), false],
+] as const) {
+  test(`test_group_writable_path_dir_${accepted ? "accepted" : "rejected"}: ${name}`, async () => {
+    group();
+    chmodSync(bin, mode);
+    const res = await runAsset("wtari", { PATH: `${bin}:/usr/bin:/bin` }, "goldsky");
+    const rejection = `deploy: ignoring PATH entry '${bin}': directory owner or group/world write permissions are unsafe`;
+    if (accepted) {
+      assert.equal(res.code, 0, res.stderr);
+      assert.ok(!res.stderr.includes(rejection), res.stderr);
+      assert.ok(calls().at(-1)!.startsWith("goldsky subgraph deploy"));
+      assertCheckoutUntouched();
+    } else {
+      assert.notEqual(res.code, 0);
+      assert.ok(res.stderr.includes(rejection), res.stderr);
+      assert.deepEqual(calls(), []);
+    }
+  });
+}
 
 for (const name of ["jq", "pnpm", "goldsky", "node", "tar", "rm", "mktemp", "awk"]) {
   test(`refuses a trusted PATH symlink for ${name} that points at a file other users can replace`, async () => {

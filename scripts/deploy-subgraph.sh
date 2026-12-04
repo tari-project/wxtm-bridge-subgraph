@@ -27,13 +27,43 @@ for tool in /usr/bin/id /usr/bin/find /usr/bin/readlink; do
   fi
 done
 operator_uid=$(/usr/bin/id -u)
-# Prints the directory if another user can write it. With "ancestor", a sticky
+operator_gid=$(/usr/bin/id -g)
+# Group write is safe only for the operator's own private group: their primary
+# group, with no other member and no other account using it as primary group.
+# The account list must show the operator, or it is not a full list. Without
+# getent (macOS, for one) every group-writable path is rejected.
+private_gid=""
+if [ -x /usr/bin/getent ] && group_entry=$(/usr/bin/getent group "$operator_gid") && accounts=$(/usr/bin/getent passwd); then
+  case "${group_entry##*:}" in
+    ""|"$(/usr/bin/id -un)")
+      while IFS=: read -r _name _pw account_uid account_gid _rest; do
+        [ "$account_gid" = "$operator_gid" ] || continue
+        if [ "$account_uid" = "$operator_uid" ]; then
+          private_gid=$operator_gid
+        else
+          private_gid=""
+          break
+        fi
+      done <<ACCOUNTS
+$accounts
+ACCOUNTS
+      ;;
+  esac
+fi
+# Prints the path if another user can write it. With "ancestor", a sticky
 # writable directory passes.
 untrusted() {
-  if [ "$2" = ancestor ]; then
-    /usr/bin/find "$1" -prune \( \( ! -user 0 ! -user "$operator_uid" \) -o \( \( -perm -0020 -o -perm -0002 \) ! -perm -1000 \) \) -print
+  path=$1
+  kind=$2
+  if [ -n "$private_gid" ]; then
+    set -- -perm -0020 ! -gid "$private_gid"
   else
-    /usr/bin/find "$1" -prune \( \( ! -user 0 ! -user "$operator_uid" \) -o -perm -0020 -o -perm -0002 \) -print
+    set -- -perm -0020
+  fi
+  if [ "$kind" = ancestor ]; then
+    /usr/bin/find "$path" -prune \( \( ! -user 0 ! -user "$operator_uid" \) -o \( \( \( "$@" \) -o -perm -0002 \) ! -perm -1000 \) \) -print
+  else
+    /usr/bin/find "$path" -prune \( \( ! -user 0 ! -user "$operator_uid" \) -o \( "$@" \) -o -perm -0002 \) -print
   fi
 }
 # A third argument of "ancestor" also accepts a sticky writable directory.
