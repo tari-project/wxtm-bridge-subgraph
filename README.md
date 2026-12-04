@@ -33,7 +33,7 @@ pnpm test
 
 ## wXTM
 
-Dev (Graph Studio `wxtm-bridge`) indexes the Sepolia bridge:
+Dev (Graph Studio `wxtm-bridge`) indexes the Sepolia bridge, the SEC-65 redeploy `0x54677B9F0EbFFB1531B52D83fE50a1F6Cb50dC83` from block 12269837 (`networks.json`; the retired `0x4F31d7FC63FdBcfC119F9A0C0549150B00C356e8` until 2026-12-04). A deploy is an owner action; record the new version's query URL as `SubgraphUrl` in the infrastructure repo's `template-config.dev.json`, with `SubgraphHasChainFields` `"true"`:
 
 ```sh
 pnpm codegen

@@ -7,8 +7,8 @@
   },
   "sepolia": {
     "wXTMBridge": {
-      "address": "0x4F31d7FC63FdBcfC119F9A0C0549150B00C356e8",
-      "startBlock": 9010652
+      "address": "0x54677B9F0EbFFB1531B52D83fE50a1F6Cb50dC83",
+      "startBlock": 12269837
     }
   },
   "base-sepolia": {
