@@ -19,8 +19,8 @@
   },
   "base": {
     "wTARIBridge": {
-      "address": "0x0000000000000000000000000000000000000000",
-      "startBlock": 0
+      "address": "0x93058fe613854C844147D2b666e18E859f84c19B",
+      "startBlock": 67292237
     }
   }
 }
