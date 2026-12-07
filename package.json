@@ -26,6 +26,6 @@
     "matchstick-as": "0.6.0",
     "@graphprotocol/graph-cli": "0.98.1",
     "@tari-project/wxtm-bridge-contracts": "0.3.0",
-    "ethers": "5.8.0"
+    "ethers": "6.17.0"
   }
 }
