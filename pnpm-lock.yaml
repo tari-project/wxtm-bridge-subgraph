@@ -25,8 +25,8 @@ importers:
         specifier: 0.98.1
         version: 0.98.1(supports-color@8.1.1)(typescript@5.9.3)(zod@3.25.76)
       '@tari-project/wxtm-bridge-contracts':
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.3.0
+        version: 0.3.0
       assemblyscript:
         specifier: 0.19.23
         version: 0.19.23
@@ -420,8 +420,8 @@ packages:
   '@scure/bip39@1.3.0':
     resolution: {integrity: sha512-disdg7gHuTDZtY+ZdkmLpPCk7fxZSu3gBiEGuoC1XYxv9cGx3Z6cpTggCgW6odSOOIXCiDjuGejW+aJKCY/pIQ==}
 
-  '@tari-project/wxtm-bridge-contracts@0.2.1':
-    resolution: {integrity: sha512-EXe2x2Gb4kV+Qx/jizKp0cqiDoRBC0UwJUOPHp8ivB+ynRQu0AO7eqXn+wtApQBwCXNgwwMfthaWra+SWhoTIQ==}
+  '@tari-project/wxtm-bridge-contracts@0.3.0':
+    resolution: {integrity: sha512-im3lKoVI3IRxrOTCOTmEmBnWdLBB8MPh4KzzCtraOGk9YEn5LdlOrF0tXTr5Sd6T76dVHrR9JKrrS7WYdOxIqA==}
 
   '@types/connect@3.4.38':
     resolution: {integrity: sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==}
@@ -2554,7 +2554,7 @@ snapshots:
       '@noble/hashes': 1.4.0
       '@scure/base': 1.1.9
 
-  '@tari-project/wxtm-bridge-contracts@0.2.1': {}
+  '@tari-project/wxtm-bridge-contracts@0.3.0': {}
 
   '@types/connect@3.4.38':
     dependencies:

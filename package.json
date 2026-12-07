@@ -25,7 +25,7 @@
     "assemblyscript": "0.19.23",
     "matchstick-as": "0.6.0",
     "@graphprotocol/graph-cli": "0.98.1",
-    "@tari-project/wxtm-bridge-contracts": "0.2.1",
+    "@tari-project/wxtm-bridge-contracts": "0.3.0",
     "ethers": "5.8.0"
   }
 }
