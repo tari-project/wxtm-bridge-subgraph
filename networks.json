@@ -13,8 +13,8 @@
   },
   "base-sepolia": {
     "wTARIBridge": {
-      "address": "0x8b21F505d9c0CeAb12A3a72Df4f808BaE9ef4F1a",
-      "startBlock": 59577684
+      "address": "0xc7FfD4109D95f930f2277f3a1814cb65Db3F5FE7",
+      "startBlock": 68130631
     }
   },
   "base": {

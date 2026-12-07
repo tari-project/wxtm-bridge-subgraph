@@ -20,7 +20,7 @@ test("test_tooling_current_stable_cli_dev_dependency_and_no_stale_overrides", ()
   const pkg = JSON.parse(read("package.json"));
   assert.equal(pkg.dependencies["@graphprotocol/graph-cli"], undefined);
   assert.equal(pkg.devDependencies["@graphprotocol/graph-cli"], "0.98.1");
-  assert.equal(pkg.devDependencies["@tari-project/wxtm-bridge-contracts"], "0.2.1");
+  assert.equal(pkg.devDependencies["@tari-project/wxtm-bridge-contracts"], "0.3.0");
   assert.match(read("pnpm-workspace.yaml"), /axios: "\^1\.22\.0"/);
   assert.match(read("pnpm-workspace.yaml"), /semver: "\^7\.8\.6"/);
   assert.doesNotMatch(read("pnpm-workspace.yaml"), /brace-expansion:/);
