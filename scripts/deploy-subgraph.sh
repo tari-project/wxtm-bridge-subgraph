@@ -33,22 +33,33 @@ operator_gid=$(/usr/bin/id -g)
 # The account list must show the operator, or it is not a full list. Without
 # getent (macOS, for one) every group-writable path is rejected.
 private_gid=""
+operator_name=$(/usr/bin/id -un)
 if [ -x /usr/bin/getent ] && group_entry=$(/usr/bin/getent group "$operator_gid") && accounts=$(/usr/bin/getent passwd); then
-  case "${group_entry##*:}" in
-    ""|"$(/usr/bin/id -un)")
-      while IFS=: read -r _name _pw account_uid account_gid _rest; do
-        [ "$account_gid" = "$operator_gid" ] || continue
-        if [ "$account_uid" = "$operator_uid" ]; then
-          private_gid=$operator_gid
-        else
-          private_gid=""
-          break
-        fi
-      done <<ACCOUNTS
+  group_private=1
+  saw_group=0
+  while IFS= read -r group_line; do
+    [ -n "$group_line" ] || continue
+    saw_group=1
+    case "${group_line##*:}" in
+      ""|"$operator_name") ;;
+      *) group_private=0; break ;;
+    esac
+  done <<GROUPS
+$group_entry
+GROUPS
+  if [ "$saw_group" -eq 1 ] && [ "$group_private" -eq 1 ]; then
+    while IFS=: read -r _name _pw account_uid account_gid _rest; do
+      [ "$account_gid" = "$operator_gid" ] || continue
+      if [ "$account_uid" = "$operator_uid" ]; then
+        private_gid=$operator_gid
+      else
+        private_gid=""
+        break
+      fi
+    done <<ACCOUNTS
 $accounts
 ACCOUNTS
-      ;;
-  esac
+  fi
 fi
 # Prints the path if another user can write it. With "ancestor", a sticky
 # writable directory passes.
@@ -160,7 +171,18 @@ trusted_tool() {
       return 1
     }
     hop=${tool_dir%/}/${hop##*/}
+    case "$hop" in
+      "$repo_real"|"$repo_real"/*)
+        echo "deploy: refusing $1 at '$found' resolving inside the checkout to '$hop'" >&2
+        return 1
+        ;;
+    esac
+    trusted_dir "$tool_dir" "refusing $1 at '$found' resolving to '$hop'" || return 1
     [ -L "$hop" ] || break
+    if ! bad_link=$(/usr/bin/find "$hop" -prune \( ! -user 0 ! -user "$operator_uid" \) -print) || [ -n "$bad_link" ]; then
+      echo "deploy: refusing $1 at '$found' resolving to '$hop': symlink owner is unsafe" >&2
+      return 1
+    fi
     hops=$((hops + 1))
     if [ "$hops" -gt 40 ]; then
       echo "deploy: refusing $1 at '$found': too many symlinks" >&2
@@ -172,13 +194,6 @@ trusted_tool() {
       *) hop=$tool_dir/$link ;;
     esac
   done
-  case "$hop" in
-    "$repo_real"|"$repo_real"/*)
-      echo "deploy: refusing $1 at '$found' resolving inside the checkout to '$hop'" >&2
-      return 1
-      ;;
-  esac
-  trusted_dir "$tool_dir" "refusing $1 at '$found' resolving to '$hop'" || return 1
   if ! rejected=$(untrusted "$hop" self) || [ -n "$rejected" ]; then
     echo "deploy: refusing $1 at '$found' resolving to '$hop': file owner or group/world write permissions are unsafe" >&2
     return 1

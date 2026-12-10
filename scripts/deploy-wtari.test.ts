@@ -564,6 +564,37 @@ for (const name of ["jq", "pnpm", "goldsky", "node", "tar", "rm", "mktemp", "awk
   });
 }
 
+test("refuses a multi-hop PATH symlink traversing a writable intermediate directory to a trusted target", async () => {
+  const attacker = join(root, "attacker-hop");
+  const linked = join(root, "linked-bin");
+  mkdirSync(attacker);
+  mkdirSync(linked, { mode: 0o755 });
+  chmodSync(attacker, 0o777);
+  // Intermediate symlink inside a writable directory points back to a trusted executable.
+  symlinkSync(join(bin, "pnpm"), join(attacker, "pnpm"));
+  symlinkSync(join(attacker, "pnpm"), join(linked, "pnpm"));
+  const res = await runAsset("wtari", { PATH: `${linked}:${bin}:${process.env.PATH}` }, "goldsky");
+  assert.notEqual(res.code, 0);
+  assert.ok(
+    res.stderr.includes(`deploy: refusing pnpm at '${join(linked, "pnpm")}' resolving to '${join(attacker, "pnpm")}'`),
+    res.stderr,
+  );
+  assert.deepEqual(calls(), []);
+});
+
+test("rejects group-writable PATH directory when multiline getent group lists another member on an earlier line", async () => {
+  writeFileSync(join(root, "getent-group"), `fixture:x:${GID}:other\nfixture:x:${GID}:\n`);
+  writeFileSync(join(root, "getent-passwd"), `${SELF}\n`);
+  chmodSync(bin, 0o775);
+  const res = await runAsset("wtari", { PATH: `${bin}:/usr/bin:/bin` }, "goldsky");
+  assert.notEqual(res.code, 0);
+  assert.ok(
+    res.stderr.includes(`deploy: ignoring PATH entry '${bin}': directory owner or group/world write permissions are unsafe`),
+    res.stderr,
+  );
+  assert.deepEqual(calls(), []);
+});
+
 test("refuses a trusted PATH symlink pointing into the checkout", async () => {
   const checkoutBin = join(repo, "node_modules", ".bin");
   mkdirSync(checkoutBin, { recursive: true });
